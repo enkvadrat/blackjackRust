@@ -227,7 +227,13 @@ impl GameState {
                 self.next_player_turn();
                 Ok(())
             }
-            _ => Err("Invalid action for current phase".to_string()),
+
+            (_, PlayerAction::PlaceBet { .. }) => {
+                Err("Can only place bets during betting phase".to_string())
+            }
+            (_, PlayerAction::Hit) => Err("Can only hit during player turns".to_string()),
+            (_, PlayerAction::Stand) => Err("Can only stand during player turns".to_string()),
+            //_ => Err("Invalid action for current phase".to_string()),
         }
     }
     fn next_player_turn(&mut self) {
@@ -291,6 +297,9 @@ impl GameState {
                         return;
                     }
                 };
+            } else {
+                // deck empty...
+                break;
             }
         }
         self.phase = Phase::Compare;
@@ -326,12 +335,37 @@ impl GameState {
         self.phase = Phase::EndRound;
     }
 
-    fn to_view(&self, player_id: Option<usize>) -> String {
+    // idk if this is correct
+    fn are_all_players_finished(&self) -> bool {
+        self.players
+            .iter()
+            .flatten()
+            .filter(|p| p.bet.is_some())
+            .all(|p| p.standing || p.busted)
+    }
+
+    // idk if this is correct
+    fn are_all_players_betting(&self) -> bool {
+        let connected_players_count = self.players.iter().flatten().count();
+        if connected_players_count == 0 {
+            return false; // Cannot start if no one is connected
+        }
+        let players_who_bet_count = self
+            .players
+            .iter()
+            .flatten()
+            .filter(|p| p.bet.is_some())
+            .count();
+        players_who_bet_count == connected_players_count
+    }
+
+    pub fn to_view(&self, player_id: Option<usize>) -> String {
         // maybe we do not need these and why should you not be able to view other players cards
         #[derive(Serialize)]
         struct PlayerView {
             id: usize,
             //name: String,
+            //cards: Cards,
             money: u32,
             bet: Option<u32>,
             standing: bool,
@@ -368,14 +402,18 @@ impl GameState {
         }
 
         let dealer_cards: Vec<CardView> = match self.phase {
-            Phase::PlayerTurns | Phase::Betting => {
-                if let Some(card) = self.dealer.get(0) {
-                    vec![card.into()]
+            Phase::PlayerTurns | Phase::Betting | Phase::Waiting => {
+                // Only show the first dealer card during player turns/betting
+                if let Some(card) = self.dealer.first() {
+                    vec![(*card).into()]
                 } else {
                     vec![]
                 }
             }
-            _ => self.dealer.iter(),
+            _ => {
+                // Show all dealer cards otherwise
+                self.dealer.iter().map(|&c| c.into()).collect()
+            }
         };
 
         let players = self
@@ -385,6 +423,7 @@ impl GameState {
             .map(|p| PlayerView {
                 id: p.id,
                 //name: p.name.clone(),
+                // cards: Cards,
                 money: p.money,
                 bet: p.bet,
                 standing: p.standing,

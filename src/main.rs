@@ -1,5 +1,3 @@
-//lets send the state of the game on every
-
 use actix_web::{App, Error, HttpRequest, HttpResponse, HttpServer, rt, web};
 use actix_ws::AggregatedMessage;
 use futures_util::StreamExt as _;
@@ -9,10 +7,14 @@ mod blackjack;
 use blackjack::Suit;
 use dotenvy::dotenv;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::env;
-use std::time::Duration;
-
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
+const CLIENT_TIMEOUT: Duration = Duration::from_secs(10);
+
 impl blackjack::Card {
     fn image_path(self) -> String {
         let suit = match self.suit {
@@ -25,12 +27,43 @@ impl blackjack::Card {
     }
 }
 
+type GameState = Arc<Mutex<blackjack::GameState>>;
+
+struct WsSession {
+    id: usize,
+    hb: Instant,
+    game: GameState,
+    player_id: Option<usize>,
+}
+impl WsSession {
+    fn new(game: GameState) -> Self {
+        Self {
+            id: 0, // will be set when joined
+            hb: Instant::now(),
+            game,
+            player_id: None,
+        }
+    }
+    fn heartbeat(&self, ctx: &mut ws::WebsocketContext<Self>) {
+        ctx.run_interval(HEARTBEAT_INTERVAL, |act, ctx| {
+            if Instant::now().duration_since(act.hb) > CLIENT_TIMEOUT {
+                log::info!("Client heartbeat failed, disconnecting!");
+                ctx.stop();
+                return;
+            }
+
+            ctx.ping(b"");
+        });
+    }
+    fn send_state(&self, ctx: &mut ws::WebsocketContext<Self>) {
+        let game = self.game.lock().unwrap();
+        let state = game.to_view(self.player_id);
+        ctx.text(state);
+    }
+}
+
 use actix_web::{Responder, get};
 use tera::{Context, Tera};
-
-const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
-const CLIENT_TIMEOUT: Duration = Duration::from_secs(10);
-
 #[get("/")]
 async fn index(tmpl: web::Data<Tera>) -> impl Responder {
     let mut ctx = Context::new();
@@ -77,13 +110,12 @@ async fn echo(req: HttpRequest, stream: web::Payload) -> Result<HttpResponse, Er
     Ok(res)
 }
 
-type GameState = Arc<Mutex<blackjack::GameState>>;
-type Clients =  Arc<Mutex<HashMap<usize, actix_ws::Sender<String>>>>
+//type Clients =  Arc<Mutex<HashMap<usize, actix_ws::Sender<String>>>>
 
-struct GameManager {
-    game_state: ,
-    clients: Arc<Mutex>
-}
+//struct GameManager {
+//    game_state: ,
+//    clients: Arc<Mutex>
+//}
 
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
