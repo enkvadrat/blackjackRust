@@ -1,0 +1,13 @@
+[package]
+name = "blackjackRustHTMX"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+actix-web = "4.10.2"
+actix-ws = "0.3.0"
+dotenvy = "0.15.7"
+futures-util = "0.3.31"
+rand = "0.9.1"
+serde = { version = "1.0.219", features = ["derive"] }
+tera = "1.20.0"
