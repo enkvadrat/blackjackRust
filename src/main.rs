@@ -41,11 +41,13 @@ use blackjack::Phase;
 use blackjack::PlayerAction;
 
 async fn handle_connection(ws: warp::ws::WebSocket, game: Game, clients: Clients) {
+    log::info!("Client connected");
     let (mut ws_tx, mut ws_rx) = ws.split();
     let mut player_id = None;
     let mut rx = None;
 
     // Handle incoming messages
+
     while let Some(result) = ws_rx.next().await {
         match result {
             Ok(msg) => {
@@ -66,10 +68,17 @@ async fn handle_connection(ws: warp::ws::WebSocket, game: Game, clients: Clients
                                 let state = game.to_view(Some(id));
                                 if let Ok(json) = serde_json::to_string(&state) {
                                     let _ = ws_tx.send(warp::ws::Message::text(json)).await;
+                                } else {
+                                    log::warn!(
+                                        "Failed to serialize game state to JSON for player {}: {:?}",
+                                        id,
+                                        state
+                                    );
                                 }
 
                                 // Start game if enough players
                                 if game.players.iter().flatten().count() >= 2 && !game.started {
+                                    log::info!("Game started");
                                     game.started = true;
                                     game.start_round();
                                     broadcast_state(&game, &clients).await;
@@ -79,9 +88,15 @@ async fn handle_connection(ws: warp::ws::WebSocket, game: Game, clients: Clients
                                 if let Some(id) = player_id {
                                     let mut game = game.lock().await;
                                     if let Err(e) = game.handle_action(id, action.clone()) {
+                                        log::warn!(
+                                            "Error handling player action for player {}: {:?}",
+                                            id,
+                                            e
+                                        );
                                         let _ = ws_tx
                                             .send(warp::ws::Message::text(
-                                                serde_json::json!({ "error": e }).to_string(),
+                                                serde_json::json!({ "error": e.to_string() })
+                                                    .to_string(), // Convert error to string for JSON
                                             ))
                                             .await;
                                     } else {
@@ -118,10 +133,19 @@ async fn handle_connection(ws: warp::ws::WebSocket, game: Game, clients: Clients
                                         }
                                         broadcast_state(&game, &clients).await;
                                     }
+                                } else {
+                                    log::warn!(
+                                        "Received player action before player ID was assigned: {:?}",
+                                        action
+                                    );
                                 }
                             }
                         }
+                    } else {
+                        log::warn!("Failed to deserialize message as PlayerAction: {:?}", text);
                     }
+                } else {
+                    log::warn!("Failed to convert WebSocket message to string: {:?}", msg);
                 }
             }
             Err(e) => {

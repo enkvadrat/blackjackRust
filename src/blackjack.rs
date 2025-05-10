@@ -437,7 +437,7 @@ impl From<Card> for CardView {
         }
     }
 }
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct GameStateView {
     pub number_of_rounds: usize,
     pub dealer: Vec<CardView>,
