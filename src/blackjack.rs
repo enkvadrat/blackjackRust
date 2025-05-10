@@ -24,7 +24,7 @@ pub enum Suit {
 //    StandOrHit,
 //}
 #[derive(Debug, Clone, Serialize)]
-enum Phase {
+pub enum Phase {
     Waiting,
     Betting,
     Deal,
@@ -53,14 +53,14 @@ pub struct Card {
 }
 
 /// public info info all players should know this
-struct Player {
+pub struct Player {
     id: usize,
     money: u32,
     cards: Cards,
     standing: bool,
     busted: bool,
     //choise: Option<Choise>,
-    bet: Option<u32>,
+    pub bet: Option<u32>,
     //connected: bool,
 }
 enum Choise {
@@ -68,15 +68,15 @@ enum Choise {
     Stand,
 }
 pub struct GameState {
-    started: bool,
+    pub started: bool,
     number_of_rounds: usize,
     deck: Cards, // always 52 so we could stack alloc, we do not need Vec, actually if we
     // really wanted to we could only have referenses ...
     dealer: Cards, // maybe the dealers second card are actally drawn but face down...
-    players: Vec<Option<Player>>, //if you want to keep the players place in the room
+    pub players: Vec<Option<Player>>, //if you want to keep the players place in the room
     //you want the player to remain even after disconnecting use connected bool field on the player instead.
     // players: Vec<Player>,
-    phase: Phase,
+    pub phase: Phase,
     current_player_turn: Option<usize>,
 }
 
@@ -94,23 +94,23 @@ impl Player {
 }
 
 // how do you calculate the dealers handvalue?
-fn player_win_round(player: HandValue, dealer: HandValue) -> bool {
-    match player {
-        HandValue::Bust => false,
-        HandValue::Value(player_v) => {
-            match dealer {
-                HandValue::Bust => true,
-                HandValue::Value(dealer_v) => {
-                    match dealer_v.cmp(&player_v) {
-                        std::cmp::Ordering::Less => true,
-                        std::cmp::Ordering::Greater => false,
-                        std::cmp::Ordering::Equal => false, // TODO implement push (you get your money back)
-                    }
-                }
-            }
-        }
-    }
-}
+//fn player_win_round(player: HandValue, dealer: HandValue) -> bool {
+//    match player {
+//        HandValue::Bust => false,
+//        HandValue::Value(player_v) => {
+//            match dealer {
+//                HandValue::Bust => true,
+//                HandValue::Value(dealer_v) => {
+//                    match dealer_v.cmp(&player_v) {
+//                        std::cmp::Ordering::Less => true,
+//                        std::cmp::Ordering::Greater => false,
+//                        std::cmp::Ordering::Equal => false, // TODO implement push (you get your money back)
+//                    }
+//                }
+//            }
+//        }
+//    }
+//}
 impl GameState {
     pub fn new() -> GameState {
         Self {
@@ -126,7 +126,7 @@ impl GameState {
         }
     }
 
-    fn start_round(&mut self) {
+    pub fn start_round(&mut self) {
         self.number_of_rounds += 1;
         self.deck = shuffle_deck(generate_deck());
         self.dealer = vec![];
@@ -140,7 +140,7 @@ impl GameState {
         self.current_player_turn = None;
     }
 
-    fn add_player(&mut self) -> usize {
+    pub fn add_player(&mut self) -> usize {
         let id = self
             .players
             .iter()
@@ -157,7 +157,7 @@ impl GameState {
         }
         id
     }
-    fn remove_player(&mut self, id: usize) {
+    pub fn remove_player(&mut self, id: usize) {
         let mut found_index: Option<usize> = None;
 
         for (index, player_option) in self.players.iter().enumerate() {
@@ -180,7 +180,7 @@ impl GameState {
     }
 
     // This can be simplified
-    fn handle_action(&mut self, player_id: usize, action: PlayerAction) -> Result<(), String> {
+    pub fn handle_action(&mut self, player_id: usize, action: PlayerAction) -> Result<(), String> {
         let player = match self
             .players
             .iter_mut()
@@ -233,7 +233,7 @@ impl GameState {
             }
             (_, PlayerAction::Hit) => Err("Can only hit during player turns".to_string()),
             (_, PlayerAction::Stand) => Err("Can only stand during player turns".to_string()),
-            //_ => Err("Invalid action for current phase".to_string()),
+            _ => Err("Invalid action for current phase".to_string()),
         }
     }
     fn next_player_turn(&mut self) {
@@ -258,7 +258,7 @@ impl GameState {
         }
     }
 
-    fn deal_initial_cards(&mut self) {
+    pub fn deal_initial_cards(&mut self) {
         // Deal two cards to each player
         for _ in 0..2 {
             for player in &mut self.players.iter_mut().flatten() {
@@ -277,7 +277,7 @@ impl GameState {
         self.next_player_turn();
     }
 
-    fn dealer_turn(&mut self) {
+    pub fn dealer_turn(&mut self) {
         let mut dealer_hand_value = match hand_value(&self.dealer) {
             HandValue::Value(v) => v,
             HandValue::Bust => {
@@ -305,7 +305,7 @@ impl GameState {
         self.phase = Phase::Compare;
     }
 
-    fn compare_hands(&mut self) {
+    pub fn compare_hands(&mut self) {
         let dealer_cards = &self.dealer;
         let dealer_value = hand_value(&dealer_cards);
 
@@ -358,49 +358,7 @@ impl GameState {
             .count();
         players_who_bet_count == connected_players_count
     }
-
-    pub fn to_view(&self, player_id: Option<usize>) -> String {
-        // maybe we do not need these and why should you not be able to view other players cards
-        #[derive(Serialize)]
-        struct PlayerView {
-            id: usize,
-            //name: String,
-            //cards: Cards,
-            money: u32,
-            bet: Option<u32>,
-            standing: bool,
-            busted: bool,
-        }
-
-        #[derive(Serialize)]
-        struct CardView {
-            rank: String,
-            suit: String,
-            value: CardValue,
-        }
-        impl From<Card> for CardView {
-            fn from(card: Card) -> Self {
-                let rank = card.rank_to_string();
-
-                let suit = card.suit_to_string();
-                CardView {
-                    rank,
-                    suit,
-                    value: card.value(),
-                }
-            }
-        }
-        #[derive(Serialize)]
-        struct GameStateView {
-            number_of_rounds: usize,
-            dealer: Vec<CardView>,
-            players: Vec<PlayerView>,
-            phase: Phase,
-            current_player_turn: Option<usize>,
-            your_cards: Option<Vec<CardView>>,
-            your_id: Option<usize>,
-        }
-
+    pub fn to_view(&self, player_id: Option<usize>) -> GameStateView {
         let dealer_cards: Vec<CardView> = match self.phase {
             Phase::PlayerTurns | Phase::Betting | Phase::Waiting => {
                 // Only show the first dealer card during player turns/betting
@@ -439,7 +397,7 @@ impl GameState {
                 .map(|p| p.cards.iter().map(|&c| c.into()).collect())
         });
 
-        let view = GameStateView {
+        GameStateView {
             number_of_rounds: self.number_of_rounds,
             dealer: dealer_cards,
             players,
@@ -447,10 +405,47 @@ impl GameState {
             current_player_turn: self.current_player_turn,
             your_cards,
             your_id: player_id,
-        };
-
-        serde_json::to_string(&view).unwrap()
+        }
     }
+} // maybe we do not need these and why should you not be able to view other players cards
+#[derive(Serialize)]
+struct PlayerView {
+    id: usize,
+    //name: String,
+    //cards: Cards,
+    money: u32,
+    bet: Option<u32>,
+    standing: bool,
+    busted: bool,
+}
+
+#[derive(Serialize)]
+struct CardView {
+    rank: String,
+    suit: String,
+    value: CardValue,
+}
+impl From<Card> for CardView {
+    fn from(card: Card) -> Self {
+        let rank = card.rank_to_string();
+
+        let suit = card.suit_to_string();
+        CardView {
+            rank,
+            suit,
+            value: card.value(),
+        }
+    }
+}
+#[derive(Serialize)]
+pub struct GameStateView {
+    pub number_of_rounds: usize,
+    pub dealer: Vec<CardView>,
+    pub players: Vec<PlayerView>,
+    pub phase: Phase,
+    pub current_player_turn: Option<usize>,
+    pub your_cards: Option<Vec<CardView>>,
+    pub your_id: Option<usize>,
 }
 
 fn hand_value(cards: &Cards) -> HandValue {
@@ -532,6 +527,7 @@ impl Card {
 pub enum PlayerAction {
     Hit,
     Stand,
+    Join, // should probably not be defined here
     //  DoubleDown,
     // Split,
     // Surrender,
