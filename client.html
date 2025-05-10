@@ -290,10 +290,12 @@
         <div class="controls" id="game-controls">
             <button id="hit-btn" disabled>Hit</button>
             <button id="stand-btn" disabled>Stand</button>
-            <button id="join-btn">Join Game</button>
         </div>
 
+        <div>
+        Other Players
         <div class="other-players" id="other-players"></div>
+        </div>
     </div>
 
     <footer>
@@ -312,7 +314,6 @@
             const placeBetBtn = document.getElementById('place-bet');
             const hitBtn = document.getElementById('hit-btn');
             const standBtn = document.getElementById('stand-btn');
-            const joinBtn = document.getElementById('join-btn');
             const otherPlayers = document.getElementById('other-players');
             const bettingControls = document.getElementById('betting-controls');
             const gameControls = document.getElementById('game-controls');
@@ -517,8 +518,6 @@
                 const ourPlayer = state.players.find(p => p.id === playerId);
                 if (!ourPlayer) return;
                 
-                // Show/hide join button
-                joinBtn.style.display = playerId === null ? 'block' : 'none';
                 
                 // Betting controls
                 if (state.phase === 'Betting') {
@@ -556,9 +555,6 @@
             }
 
             // Event listeners
-            joinBtn.addEventListener('click', () => {
-                sendAction({ type: 'Join' });
-            });
 
             placeBetBtn.addEventListener('click', () => {
                 const amount = parseInt(betAmount.value);

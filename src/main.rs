@@ -4,15 +4,23 @@ use blackjack::Suit;
 
 use dotenvy::dotenv;
 use futures_util::SinkExt;
-use futures_util::{FutureExt, StreamExt};
+use futures_util::{FutureExt, StreamExt, TryFutureExt};
 use std::collections::HashMap;
 use std::env;
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 use tokio::sync::Mutex;
 use tokio::sync::broadcast;
+use tokio::sync::{RwLock, mpsc};
+use tokio_stream::wrappers::UnboundedReceiverStream;
+use warp::ws::Message;
 use warp::{Filter, Reply};
 
-type Clients = Arc<Mutex<HashMap<usize, broadcast::Sender<String>>>>;
+static NEXT_USER_ID: AtomicUsize = AtomicUsize::new(1);
+
+type Clients = Arc<RwLock<HashMap<usize, mpsc::UnboundedSender<Message>>>>;
 type Game = Arc<Mutex<GameState>>;
 
 impl blackjack::Card {
@@ -42,10 +50,48 @@ use blackjack::PlayerAction;
 
 async fn handle_connection(ws: warp::ws::WebSocket, game: Game, clients: Clients) {
     log::info!("Client connected");
+    let player_id = NEXT_USER_ID.fetch_add(1, Ordering::Relaxed);
     let (mut ws_tx, mut ws_rx) = ws.split();
-    let mut player_id = None;
-    let mut rx = None;
 
+    let (tx, rx) = mpsc::unbounded_channel();
+    let mut rx = UnboundedReceiverStream::new(rx);
+
+    tokio::task::spawn(async move {
+        while let Some(message) = rx.next().await {
+            ws_tx
+                .send(message)
+                .unwrap_or_else(|e| {
+                    log::error!("Websocket send error: {}", e);
+                })
+                .await;
+        }
+    });
+    // add to users
+    clients.write().await.insert(player_id, tx.clone());
+    {
+        let mut game = game.lock().await;
+        game.add_player(player_id);
+
+        // Send initial state
+        let state = game.to_view(Some(player_id));
+        if let Ok(json) = serde_json::to_string(&state) {
+            let _ = tx.send(warp::ws::Message::text(json));
+        } else {
+            log::warn!(
+                "Failed to serialize game state to JSON for player {}: {:?}",
+                player_id,
+                state
+            );
+        }
+
+        // Start game if enough players
+        if game.players.iter().flatten().count() >= 2 && !game.started {
+            log::info!("Game started");
+            game.started = true;
+            game.start_round();
+            broadcast_state(&game, &clients).await;
+        }
+    }
     // Handle incoming messages
 
     while let Some(result) = ws_rx.next().await {
@@ -53,93 +99,43 @@ async fn handle_connection(ws: warp::ws::WebSocket, game: Game, clients: Clients
             Ok(msg) => {
                 if let Ok(text) = msg.to_str() {
                     if let Ok(action) = serde_json::from_str::<PlayerAction>(text) {
-                        match action {
-                            PlayerAction::Join => {
-                                let mut game = game.lock().await;
-                                let id = game.add_player();
-                                player_id = Some(id);
-
-                                // Create a channel for this player
-                                let (tx, player_rx) = broadcast::channel(100);
-                                clients.lock().await.insert(id, tx);
-                                rx = Some(player_rx);
-
-                                // Send initial state
-                                let state = game.to_view(Some(id));
-                                if let Ok(json) = serde_json::to_string(&state) {
-                                    let _ = ws_tx.send(warp::ws::Message::text(json)).await;
-                                } else {
-                                    log::warn!(
-                                        "Failed to serialize game state to JSON for player {}: {:?}",
-                                        id,
-                                        state
-                                    );
-                                }
-
-                                // Start game if enough players
-                                if game.players.iter().flatten().count() >= 2 && !game.started {
-                                    log::info!("Game started");
-                                    game.started = true;
-                                    game.start_round();
-                                    broadcast_state(&game, &clients).await;
-                                }
-                            }
-                            _ => {
-                                if let Some(id) = player_id {
-                                    let mut game = game.lock().await;
-                                    if let Err(e) = game.handle_action(id, action.clone()) {
-                                        log::warn!(
-                                            "Error handling player action for player {}: {:?}",
-                                            id,
-                                            e
-                                        );
-                                        let _ = ws_tx
-                                            .send(warp::ws::Message::text(
-                                                serde_json::json!({ "error": e.to_string() })
-                                                    .to_string(), // Convert error to string for JSON
-                                            ))
-                                            .await;
-                                    } else {
-                                        // Check if we need to progress game phase
-                                        match game.phase {
-                                            Phase::Betting => {
-                                                if game
-                                                    .players
-                                                    .iter()
-                                                    .flatten()
-                                                    .all(|p| p.bet.is_some())
-                                                // TODO what about the players that have no money to bet
-                                                // and also we should ask the players one after the
-                                                // other in turn
-                                                {
-                                                    game.deal_initial_cards();
-                                                }
-                                            }
-                                            Phase::DealerTurn => {
-                                                game.dealer_turn();
-                                            }
-                                            Phase::Compare => {
-                                                game.compare_hands();
-                                            }
-                                            Phase::EndRound => {
-                                                // Wait a bit before next round
-                                                tokio::time::sleep(std::time::Duration::from_secs(
-                                                    3,
-                                                ))
-                                                .await;
-                                                game.start_round();
-                                            }
-                                            _ => {}
-                                        }
-                                        broadcast_state(&game, &clients).await;
+                        let mut game = game.lock().await;
+                        if let Err(e) = game.handle_action(player_id, action.clone()) {
+                            log::warn!(
+                                "Error handling player action for player {}: {:?}",
+                                player_id,
+                                e
+                            );
+                            let _ = tx.send(warp::ws::Message::text(
+                                serde_json::json!({ "error": e.to_string() }).to_string(), // Convert error to string for JSON
+                            ));
+                        } else {
+                            // Check if we need to progress game phase
+                            // Instead there should be a method on the gamestate
+                            // where we will act on the current phase after a time delay...
+                            // all broadcasts should not be initiated by a client
+                            match game.phase {
+                                Phase::Betting => {
+                                    if game.players.iter().flatten().all(|p| p.bet.is_some())
+                                    // TODO what about the players that have no money to bet
+                                    {
+                                        game.deal_initial_cards();
                                     }
-                                } else {
-                                    log::warn!(
-                                        "Received player action before player ID was assigned: {:?}",
-                                        action
-                                    );
                                 }
+                                Phase::DealerTurn => {
+                                    game.dealer_turn();
+                                }
+                                Phase::Compare => {
+                                    game.compare_hands();
+                                }
+                                Phase::EndRound => {
+                                    // Wait a bit before next round
+                                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                                    game.start_round();
+                                }
+                                _ => {}
                             }
+                            broadcast_state(&game, &clients).await;
                         }
                     } else {
                         log::warn!("Failed to deserialize message as PlayerAction: {:?}", text);
@@ -149,32 +145,28 @@ async fn handle_connection(ws: warp::ws::WebSocket, game: Game, clients: Clients
                 }
             }
             Err(e) => {
-                eprintln!("WebSocket error: {}", e);
+                eprintln!("WebSocket error: for {} {}", player_id, e);
                 break;
             }
         }
     }
 
     // Clean up when connection closes
-    if let Some(id) = player_id {
-        clients.lock().await.remove(&id);
-        let mut game = game.lock().await;
-        game.remove_player(id);
-        //if let Some(player) = game.players.iter_mut().find(|p| p.id == id) {
-        //   player.connected = false;
-        //}
-        broadcast_state(&game, &clients).await;
-    }
+    //this should probably be a function
+    clients.write().await.remove(&player_id);
+    let mut game = game.lock().await;
+    game.remove_player(player_id);
+    broadcast_state(&game, &clients).await;
 }
 async fn broadcast_state(game: &GameState, clients: &Clients) {
-    let players = clients.lock().await;
-    for (id, tx) in players.iter() {
+    for (id, tx) in clients.read().await.iter() {
         let state = game.to_view(Some(*id));
         if let Ok(json) = serde_json::to_string(&state) {
-            let _ = tx.send(json);
+            let _ = tx.send(Message::text(json));
         }
     }
 }
+
 #[tokio::main]
 async fn main() {
     dotenv().unwrap();
@@ -188,10 +180,10 @@ async fn main() {
     //let tera = Tera::new("templates/**/*").unwrap();
 
     let game = Arc::new(Mutex::new(blackjack::GameState::new()));
-    let clients = Arc::new(Mutex::new(HashMap::new()));
+    let clients = Arc::new(RwLock::new(HashMap::new()));
 
     let ws_route = warp::path("ws")
-        .and(warp::ws()) // ws upgrade
+        .and(warp::ws()) // ws upgrade handshake
         .and(warp::any().map(move || game.clone()))
         .and(warp::any().map(move || clients.clone()))
         .map(|ws: warp::ws::Ws, game, players| {

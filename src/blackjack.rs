@@ -27,7 +27,7 @@ pub enum Suit {
 pub enum Phase {
     Waiting,
     Betting,
-    Deal,
+    //    Deal,
     PlayerTurns,
     DealerTurn,
     Compare,
@@ -77,7 +77,6 @@ pub struct GameState {
     //you want the player to remain even after disconnecting use connected bool field on the player instead.
     // players: Vec<Player>,
     pub phase: Phase,
-    current_player_turn: Option<usize>,
 }
 
 impl Player {
@@ -122,7 +121,6 @@ impl GameState {
             dealer: vec![],
             players: vec![],
             phase: Phase::Waiting,
-            current_player_turn: None,
         }
     }
 
@@ -137,16 +135,9 @@ impl GameState {
             player.bet = None;
         }
         self.phase = Phase::Betting;
-        self.current_player_turn = None;
     }
 
-    pub fn add_player(&mut self) -> usize {
-        let id = self
-            .players
-            .iter()
-            .flatten()
-            .map(|p| p.id)
-            .fold(0, |a, b| a.max(b));
+    pub fn add_player(&mut self, id: usize) -> usize {
         self.players.push(Some(Player::new(id)));
 
         // start game if at least 2 players.
@@ -179,8 +170,8 @@ impl GameState {
         }
     }
 
-    // This can be simplified
     pub fn handle_action(&mut self, player_id: usize, action: PlayerAction) -> Result<(), String> {
+        let current_player_turn = self.current_player_turn();
         let player = match self
             .players
             .iter_mut()
@@ -203,7 +194,7 @@ impl GameState {
                 Ok(())
             }
             (Phase::PlayerTurns, PlayerAction::Hit) => {
-                if Some(player_id) != self.current_player_turn {
+                if Some(player_id) != current_player_turn {
                     return Err("Not your turn".to_string());
                 }
                 if player.standing || player.busted {
@@ -214,17 +205,17 @@ impl GameState {
                     player.cards.push(card);
                     if let HandValue::Bust = hand_value(&player.cards) {
                         player.busted = true;
-                        self.next_player_turn();
+                        self.set_phase_to_dealer_if_no_player_left();
                     }
                 }
                 Ok(())
             }
             (Phase::PlayerTurns, PlayerAction::Stand) => {
-                if Some(player_id) != self.current_player_turn {
+                if Some(player_id) != current_player_turn {
                     return Err("Not your turn".to_string());
                 }
                 player.standing = true;
-                self.next_player_turn();
+                self.set_phase_to_dealer_if_no_player_left();
                 Ok(())
             }
 
@@ -233,9 +224,28 @@ impl GameState {
             }
             (_, PlayerAction::Hit) => Err("Can only hit during player turns".to_string()),
             (_, PlayerAction::Stand) => Err("Can only stand during player turns".to_string()),
-            _ => Err("Invalid action for current phase".to_string()),
         }
     }
+    fn set_phase_to_dealer_if_no_player_left(&mut self) {
+        if let None = self.current_player_turn() {
+            self.phase = Phase::DealerTurn;
+        }
+    }
+    fn current_player_turn(&self) -> Option<usize> {
+        let active_players: Vec<usize> = self
+            .players
+            .iter()
+            .flatten()
+            .filter(|p| p.bet.is_some() && !p.standing && !p.busted)
+            .map(|p| p.id)
+            .collect();
+        if active_players.is_empty() {
+            None
+        } else {
+            Some(active_players[0])
+        }
+    }
+    /*
     fn next_player_turn(&mut self) {
         let active_players: Vec<usize> = self
             .players
@@ -257,6 +267,7 @@ impl GameState {
             }
         }
     }
+    */
 
     pub fn deal_initial_cards(&mut self) {
         // Deal two cards to each player
@@ -274,7 +285,7 @@ impl GameState {
             }
         }
         self.phase = Phase::PlayerTurns;
-        self.next_player_turn();
+        self.set_phase_to_dealer_if_no_player_left();
     }
 
     pub fn dealer_turn(&mut self) {
@@ -282,6 +293,7 @@ impl GameState {
             HandValue::Value(v) => v,
             HandValue::Bust => {
                 self.phase = Phase::Compare;
+                //self.compare_hands();
                 return;
             }
         };
@@ -294,6 +306,7 @@ impl GameState {
                     HandValue::Value(v) => v,
                     HandValue::Bust => {
                         self.phase = Phase::Compare;
+                        //self.compare_hands();
                         return;
                     }
                 };
@@ -303,6 +316,7 @@ impl GameState {
             }
         }
         self.phase = Phase::Compare;
+        //self.compare_hands();
     }
 
     pub fn compare_hands(&mut self) {
@@ -336,28 +350,28 @@ impl GameState {
     }
 
     // idk if this is correct
-    fn are_all_players_finished(&self) -> bool {
-        self.players
-            .iter()
-            .flatten()
-            .filter(|p| p.bet.is_some())
-            .all(|p| p.standing || p.busted)
-    }
+    //fn are_all_players_finished(&self) -> bool {
+    //    self.players
+    //        .iter()
+    //        .flatten()
+    //        .filter(|p| p.bet.is_some())
+    //        .all(|p| p.standing || p.busted)
+    //}
 
-    // idk if this is correct
-    fn are_all_players_betting(&self) -> bool {
-        let connected_players_count = self.players.iter().flatten().count();
-        if connected_players_count == 0 {
-            return false; // Cannot start if no one is connected
-        }
-        let players_who_bet_count = self
-            .players
-            .iter()
-            .flatten()
-            .filter(|p| p.bet.is_some())
-            .count();
-        players_who_bet_count == connected_players_count
-    }
+    //// idk if this is correct
+    //fn are_all_players_betting(&self) -> bool {
+    //    let connected_players_count = self.players.iter().flatten().count();
+    //    if connected_players_count == 0 {
+    //        return false; // Cannot start if no one is connected
+    //    }
+    //    let players_who_bet_count = self
+    //        .players
+    //        .iter()
+    //        .flatten()
+    //        .filter(|p| p.bet.is_some())
+    //        .count();
+    //    players_who_bet_count == connected_players_count
+    //}
     pub fn to_view(&self, player_id: Option<usize>) -> GameStateView {
         let dealer_cards: Vec<CardView> = match self.phase {
             Phase::PlayerTurns | Phase::Betting | Phase::Waiting => {
@@ -402,13 +416,13 @@ impl GameState {
             dealer: dealer_cards,
             players,
             phase: self.phase.clone(),
-            current_player_turn: self.current_player_turn,
+            current_player_turn: self.current_player_turn(),
             your_cards,
             your_id: player_id,
         }
     }
 } // maybe we do not need these and why should you not be able to view other players cards
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 struct PlayerView {
     id: usize,
     //name: String,
@@ -419,7 +433,7 @@ struct PlayerView {
     busted: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 struct CardView {
     rank: String,
     suit: String,
@@ -527,7 +541,6 @@ impl Card {
 pub enum PlayerAction {
     Hit,
     Stand,
-    Join, // should probably not be defined here
     //  DoubleDown,
     // Split,
     // Surrender,
