@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <!--This client was made by gemini, I will probalby make one using htmx if I have time for it, maybe we can have both at the same time
+      creating a clients should be relativly straight forward since you only need to set the values in the doom 
+    On every change the server sends the full game state that is visible to the clients  -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Blackjack</title>
@@ -337,6 +340,8 @@
                 socket.onmessage = (event) => {
                     try {
                         const data = JSON.parse(event.data);
+                        console.info("Length", "raw", event.data ,event.data.length, "data", data);
+
                         updateGameState(data);
                     } catch (error) {
                         console.error('Error parsing game state:', error);
@@ -451,13 +456,14 @@
             }
 
             function getSuitSymbol(suit) {
-                switch(suit) {
+                return suit // changed to return symbols on the server
+               /* switch(suit) {
                     case 'Hearts': return '♥';
                     case 'Diamonds': return '♦';
                     case 'Clubs': return '♣';
                     case 'Spades': return '♠';
                     default: return '';
-                }
+                } */
             }
 
             function calculateHandValue(cards) {
@@ -529,10 +535,8 @@
                     betAmount.max = ourPlayer.money;
                     
                     // If player already bet, disable controls
-                    if (ourPlayer.bet) {
-                        placeBetBtn.disabled = true;
-                        betAmount.disabled = true;
-                    }
+                    placeBetBtn.disabled = ourPlayer.bet;
+                    betAmount.disabled = ourPlayer.bet;
                 } else {
                     bettingControls.style.display = 'none';
                     gameControls.style.display = 'flex';
