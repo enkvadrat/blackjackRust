@@ -323,7 +323,15 @@ impl GameState {
             .map(|p| PlayerView {
                 id: p.id,
                 //name: p.name.clone(),
-                // cards: Cards,
+                cards: p
+                    .cards
+                    .iter()
+                    .map(|c| CardView {
+                        rank: c.rank_to_string(),
+                        suit: c.suit_to_string(),
+                        value: c.value(),
+                    })
+                    .collect(),
                 money: p.money,
                 bet: p.bet,
                 standing: p.standing,
@@ -367,7 +375,7 @@ impl From<Card> for CardView {
 pub struct PlayerView {
     pub id: usize,
     //name: String,
-    //cards: Cards,
+    cards: Vec<CardView>, // show other players cards
     pub money: u32,
     pub bet: Option<u32>,
     pub standing: bool,
@@ -377,7 +385,7 @@ pub struct PlayerView {
 #[derive(Serialize, Debug)]
 pub struct CardView {
     rank: String,
-    suit: String,
+    suit: &'static str,
     value: CardValue,
 }
 
@@ -455,14 +463,14 @@ impl Card {
     }
 
     // this should probably be an impl on the enum itself
-    fn suit_to_string(&self) -> String {
+    fn suit_to_string(&self) -> &'static str {
         let suit = match self.suit {
             Suit::Clubs => "♣",
             Suit::Diamonds => "♦",
             Suit::Hearts => "♥",
             Suit::Spades => "♠",
         };
-        suit.to_string()
+        suit
     }
 }
 
