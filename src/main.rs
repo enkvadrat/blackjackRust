@@ -4,20 +4,17 @@ use blackjack::Suit;
 
 use dotenvy::dotenv;
 use futures_util::SinkExt;
-use futures_util::{FutureExt, StreamExt, TryFutureExt};
-use std::any::Any;
+use futures_util::{StreamExt, TryFutureExt};
 use std::collections::HashMap;
 use std::env;
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
 };
-use tokio::sync::Mutex;
-use tokio::sync::broadcast;
-use tokio::sync::{RwLock, mpsc};
+use tokio::sync::{Mutex, RwLock, mpsc};
 use tokio_stream::wrappers::UnboundedReceiverStream;
+use warp::Filter;
 use warp::ws::Message;
-use warp::{Filter, Reply};
 
 static NEXT_USER_ID: AtomicUsize = AtomicUsize::new(1);
 
@@ -237,7 +234,6 @@ async fn main() {
     let address = env::var("ADDRESS").unwrap_or("127.0.0.1".to_owned());
     let port = env::var("PORT").unwrap_or("8080".to_owned());
 
-    log::info!("starting http server at http://{}:{}", address, port);
     // should maybe use env var for where the templates should be
     //let tera = Tera::new("templates/**/*").unwrap();
 

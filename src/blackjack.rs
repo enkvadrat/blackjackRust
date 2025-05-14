@@ -62,7 +62,7 @@ pub struct Player {
     //connected: bool,
 }
 pub struct GameState {
-    pub started: bool,
+    pub started: bool, // do we need this or can this simply be a phase/waiting phase
     number_of_rounds: usize,
     deck: Cards,
     dealer: Cards,

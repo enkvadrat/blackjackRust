@@ -228,13 +228,6 @@
             );
         }
 
-        footer {
-            background-color: var(--primary);
-            padding: 1rem;
-            text-align: center;
-            margin-top: auto;
-        }
-
         @media (max-width: 768px) {
             .card {
                 width: 60px;
@@ -300,10 +293,6 @@
         <div class="other-players" id="other-players"></div>
         </div>
     </div>
-
-    <footer>
-        <p>Blackjack Game &copy; 2023</p>
-    </footer>
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
@@ -446,7 +435,7 @@
                 cardEl.appendChild(valueElBottom);
                 
                 // Set card color based on suit
-                if (card.suit === 'Hearts' || card.suit === 'Diamonds') {
+                if (card.suit === '♥' || card.suit === '♦') {
                     cardEl.style.color = 'red';
                 } else {
                     cardEl.style.color = 'black';
