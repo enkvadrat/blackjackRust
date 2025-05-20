@@ -20,7 +20,7 @@ pub enum Suit {
     Spades,   // (♠)
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum Phase {
     Waiting,
     Betting,
@@ -30,14 +30,14 @@ pub enum Phase {
     Compare,
     EndRound,
 }
-#[derive(Debug, Clone, Copy, Serialize)]
-enum CardValue {
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub enum CardValue {
     Ace,
     Normal(u8),
 }
 
-#[derive(Debug, Clone, Copy)]
-enum HandValue {
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub enum HandValue {
     Value(u8),
     Bust,
 }
@@ -303,16 +303,16 @@ impl GameState {
         let dealer_cards: Vec<CardView> = match self.phase {
             Phase::PlayerTurns | Phase::Betting | Phase::Waiting => {
                 // Only show the first dealer card during player turns/betting
-                //  TODO show both but one should be hidden should be hidden
+                //  TODO show the seconds card as hidden
                 if let Some(card) = self.dealer.first() {
-                    vec![(*card).into()]
+                    vec![card.into()]
                 } else {
                     vec![]
                 }
             }
             _ => {
                 // Show all dealer cards otherwise
-                self.dealer.iter().map(|&c| c.into()).collect()
+                self.dealer.iter().map(|c| c.into()).collect()
             }
         };
 
@@ -323,15 +323,7 @@ impl GameState {
             .map(|p| PlayerView {
                 id: p.id,
                 //name: p.name.clone(),
-                cards: p
-                    .cards
-                    .iter()
-                    .map(|c| CardView {
-                        rank: c.rank_to_string(),
-                        suit: c.suit_to_string(),
-                        value: c.value(),
-                    })
-                    .collect(),
+                cards: p.cards.iter().map(|c| c.into()).collect(),
                 money: p.money,
                 bet: p.bet,
                 standing: p.standing,
@@ -339,13 +331,19 @@ impl GameState {
             })
             .collect();
 
-        let your_cards = player_id.and_then(|id| {
-            self.players
-                .iter()
-                .flatten()
-                .find(|p| p.id == id)
-                .map(|p| p.cards.iter().map(|&c| c.into()).collect())
-        });
+        let player_cards: &[Card] = player_id
+            .and_then(|id| {
+                self.players
+                    .iter()
+                    .flatten()
+                    .find(|p| p.id == id)
+                    .map(|p| &p.cards)
+            })
+            .map_or(&[], |v| v);
+
+        let your_cards = player_cards.iter().map(|c| c.into()).collect();
+
+        let your_hand_value = hand_value(&player_cards);
 
         GameStateView {
             number_of_rounds: self.number_of_rounds,
@@ -355,14 +353,15 @@ impl GameState {
             current_player_turn: self.current_player_turn(),
             your_cards,
             your_id: player_id,
+            your_hand_value,
         }
     }
 }
-impl From<Card> for CardView {
-    fn from(card: Card) -> Self {
+impl From<&Card> for CardView {
+    fn from(card: &Card) -> Self {
         let rank = card.rank_to_string();
 
-        let suit = card.suit_to_string();
+        let suit = card.suit_to_string().to_string();
         CardView {
             rank,
             suit,
@@ -371,36 +370,37 @@ impl From<Card> for CardView {
     }
 }
 
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Deserialize, Debug)]
 pub struct PlayerView {
     pub id: usize,
     //name: String,
-    cards: Vec<CardView>, // show other players cards
+    pub cards: Vec<CardView>, // show other players cards
     pub money: u32,
     pub bet: Option<u32>,
     pub standing: bool,
     pub busted: bool,
 }
 
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Deserialize, Debug)]
 pub struct CardView {
-    rank: String,
-    suit: &'static str,
-    value: CardValue,
+    pub rank: String,
+    pub suit: String,
+    pub value: CardValue,
 }
 
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Deserialize, Debug)]
 pub struct GameStateView {
     pub number_of_rounds: usize,
     pub dealer: Vec<CardView>,
     pub players: Vec<PlayerView>,
     pub phase: Phase,
     pub current_player_turn: Option<usize>,
-    pub your_cards: Option<Vec<CardView>>,
+    pub your_cards: Vec<CardView>,
     pub your_id: Option<usize>,
+    pub your_hand_value: HandValue,
 }
 
-fn hand_value(cards: &Cards) -> HandValue {
+fn hand_value(cards: &[Card]) -> HandValue {
     let mut sum = 0;
     let mut aces = 0;
 
@@ -475,7 +475,7 @@ impl Card {
 }
 
 // TODO implement the other actions
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Serialize, Clone)]
 #[serde(tag = "type")]
 pub enum PlayerAction {
     Hit,

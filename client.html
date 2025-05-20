@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <!--This client was made by gemini, I will probalby make one using htmx if I have time for it, maybe we can have both at the same time
       creating a clients should be relativly straight forward since you only need to set the values in the doom 
@@ -7,7 +8,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Blackjack</title>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Roboto:wght@400;700&display=swap"
+        rel="stylesheet">
     <style>
         :root {
             --primary: #2c3e50;
@@ -28,13 +31,6 @@
             min-height: 100vh;
             display: flex;
             flex-direction: column;
-        }
-
-        header {
-            background-color: var(--primary);
-            padding: 1rem;
-            text-align: center;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
         }
 
         h1 {
@@ -63,11 +59,13 @@
             min-height: 300px;
         }
 
-        .dealer-area, .player-area {
+        .dealer-area,
+        .player-area {
             margin: 1rem 0;
         }
 
-        .dealer-cards, .player-cards {
+        .dealer-cards,
+        .player-cards {
             display: flex;
             flex-wrap: wrap;
             gap: 0.5rem;
@@ -77,14 +75,14 @@
         }
 
         .card {
-            width: 80px;
-            height: 120px;
+            width: 5em;
+            height: 7.5em;
             background-color: var(--card);
-            border-radius: 5px;
+            border-radius: 0.3em;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            padding: 0.5rem;
+            padding: 0.5em;
             box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
             position: relative;
             transition: transform 0.3s;
@@ -95,12 +93,12 @@
         }
 
         .card-value {
-            font-size: 1.2rem;
+            font-size: 1.2em;
             font-weight: bold;
         }
 
         .card-suit {
-            font-size: 1.5rem;
+            font-size: 1.5em;
             align-self: center;
         }
 
@@ -205,6 +203,16 @@
             min-width: 200px;
         }
 
+        .other-players .cards {
+            display: flex;
+            gap: 0.5em;
+            font-size: 0.5rem;
+
+            .card {}
+        }
+
+
+        /* Not used  */
         .hidden-card {
             background-color: #7f8c8d;
             color: transparent;
@@ -219,13 +227,11 @@
             left: 0;
             right: 0;
             bottom: 0;
-            background: repeating-linear-gradient(
-                45deg,
-                #bdc3c7,
-                #bdc3c7 10px,
-                #95a5a6 10px,
-                #95a5a6 20px
-            );
+            background: repeating-linear-gradient(45deg,
+                    #bdc3c7,
+                    #bdc3c7 10px,
+                    #95a5a6 10px,
+                    #95a5a6 20px);
         }
 
         @media (max-width: 768px) {
@@ -233,7 +239,7 @@
                 width: 60px;
                 height: 90px;
             }
-            
+
             .controls {
                 flex-direction: column;
                 align-items: center;
@@ -241,14 +247,11 @@
         }
     </style>
 </head>
-<body>
-    <header>
-        <h1>Blackjack</h1>
-    </header>
 
+<body>
     <div class="game-container">
         <div class="game-status" id="game-status">Connecting to server...</div>
-        
+
         <div class="game-table">
             <div class="dealer-area">
                 <h2>Dealer</h2>
@@ -274,6 +277,10 @@
                 <h3>Hand Value</h3>
                 <p id="hand-value">0</p>
             </div>
+            <div class="player-stats">
+                <h3>Your ID</h3>
+                <p id="player-id"></p>
+            </div>
         </div>
 
         <div class="betting-controls" id="betting-controls">
@@ -289,8 +296,8 @@
         </div>
 
         <div>
-        Other Players
-        <div class="other-players" id="other-players"></div>
+            Other Players
+            <div class="other-players" id="other-players"></div>
         </div>
     </div>
 
@@ -309,6 +316,7 @@
             const otherPlayers = document.getElementById('other-players');
             const bettingControls = document.getElementById('betting-controls');
             const gameControls = document.getElementById('game-controls');
+            const playerID = document.getElementById('player-id');
 
             let socket;
             let playerId = null;
@@ -317,9 +325,9 @@
             function connectWebSocket() {
                 const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
                 //const host = window.location.host;
-		const host = "localhost:8080"
+                const host = "localhost:8080"
                 const wsUrl = `${protocol}//${host}/ws`;
-                
+
                 socket = new WebSocket(wsUrl);
 
                 socket.onopen = () => {
@@ -329,7 +337,7 @@
                 socket.onmessage = (event) => {
                     try {
                         const data = JSON.parse(event.data);
-                        console.info("Length", "raw", event.data ,event.data.length, "data", data);
+                        console.info("Raw", event.data, "Len", event.data.length, "Data", data);
 
                         updateGameState(data);
                     } catch (error) {
@@ -349,20 +357,21 @@
 
             function updateGameState(state) {
                 gameState = state;
-                
+
                 // Update game status
                 gameStatus.textContent = getPhaseMessage(state.phase);
-                
+
                 // Update dealer cards
                 dealerCards.innerHTML = '';
                 state.dealer.forEach(card => {
                     dealerCards.appendChild(createCardElement(card, false));
                 });
-                
+
                 // Update player info if we have a player ID
                 if (state.your_id !== null && state.your_id !== undefined) {
                     playerId = state.your_id;
-                    
+                    playerID.innerHTML = playerId ?? "";
+
                     // Update player cards
                     playerCards.innerHTML = '';
                     if (state.your_cards) {
@@ -370,20 +379,21 @@
                             playerCards.appendChild(createCardElement(card, true));
                         });
                     }
-                    
+
                     // Find our player in the players list
                     const ourPlayer = state.players.find(p => p.id === playerId);
                     if (ourPlayer) {
                         playerMoney.textContent = `$${ourPlayer.money}`;
                         playerBet.textContent = ourPlayer.bet ? `$${ourPlayer.bet}` : '$0';
-                        
+
                         // Calculate hand value for display
                         if (state.your_cards) {
-                            const value = calculateHandValue(state.your_cards);
-                            handValue.textContent = value === 'Bust' ? 'Bust!' : value;
+
+                            const value = state.your_hand_value;
+                            handValue.textContent = value === 'Bust' ? 'Bust!' : value.handValue;
                         }
                     }
-                    
+
                     // Update other players
                     otherPlayers.innerHTML = '';
                     state.players
@@ -397,9 +407,16 @@
                                 <p>Bet: $${player.bet || 0}</p>
                                 <p>Status: ${getPlayerStatus(player)}</p>
                             `;
+                            const cardsEl = document.createElement("div");
+                            cardsEl.className = "cards"
+                            player.cards.forEach((c) => {
+                                cardsEl.appendChild(createCardElement(c, true));
+                            });
+                            playerEl.appendChild(cardsEl);
+
                             otherPlayers.appendChild(playerEl);
                         });
-                    
+
                     // Update UI controls based on game phase
                     updateControls(state);
                 }
@@ -408,76 +425,35 @@
             function createCardElement(card, isPlayerCard) {
                 const cardEl = document.createElement('div');
                 cardEl.className = 'card';
-                
-                // For the dealer's first card during certain phases, show it face down
-                if (!isPlayerCard && 
-                    (gameState.phase === 'PlayerTurns' || gameState.phase === 'Betting') && 
-                    gameState.dealer.length > 0 && 
-                    card === gameState.dealer[0]) {
-                    cardEl.classList.add('hidden-card');
-                    return cardEl;
-                }
-                
+
                 const valueElTop = document.createElement('div');
                 valueElTop.className = 'card-value top';
                 valueElTop.textContent = card.rank;
-                
+
                 const suitEl = document.createElement('div');
                 suitEl.className = 'card-suit';
-                suitEl.textContent = getSuitSymbol(card.suit);
-                
+                suitEl.textContent = card.suit;
+
                 const valueElBottom = document.createElement('div');
                 valueElBottom.className = 'card-value bottom';
                 valueElBottom.textContent = card.rank;
-                
+
                 cardEl.appendChild(valueElTop);
                 cardEl.appendChild(suitEl);
                 cardEl.appendChild(valueElBottom);
-                
+
                 // Set card color based on suit
                 if (card.suit === '♥' || card.suit === '♦') {
                     cardEl.style.color = 'red';
                 } else {
                     cardEl.style.color = 'black';
                 }
-                
+
                 return cardEl;
             }
 
-            function getSuitSymbol(suit) {
-                return suit // changed to return symbols on the server
-               /* switch(suit) {
-                    case 'Hearts': return '♥';
-                    case 'Diamonds': return '♦';
-                    case 'Clubs': return '♣';
-                    case 'Spades': return '♠';
-                    default: return '';
-                } */
-            }
-
-            function calculateHandValue(cards) {
-                let sum = 0;
-                let aces = 0;
-                
-                for (const card of cards) {
-                    if (card.value === 'Ace') {
-                        sum += 11;
-                        aces++;
-                    } else if (typeof card.value === 'object' && card.value.Normal) {
-                        sum += card.value.Normal;
-                    }
-                }
-                
-                while (sum > 21 && aces > 0) {
-                    sum -= 10;
-                    aces--;
-                }
-                
-                return sum > 21 ? 'Bust' : sum;
-            }
-
             function getPhaseMessage(phase) {
-                switch(phase) {
+                switch (phase) {
                     case 'Waiting':
                         return 'Waiting for players to join...';
                     case 'Betting':
@@ -488,8 +464,9 @@
                         if (gameState.current_player_turn === playerId) {
                             return 'Your turn - Hit or Stand?';
                         } else {
-                            const player = gameState.players.find(p => p.id === gameState.current_player_turn);
-                            return player ? `Waiting for Player ${player.id} to play...` : 'Waiting for other players...';
+                            // if we support name 
+                            //const player = gameState.players.find(p => p.id === gameState.current_player_turn);
+                            return gameState.current_player_turn ? `Waiting for Player ${gameState.current_player_turn} to play...` : 'Waiting for other players...';
                         }
                     case 'DealerTurn':
                         return 'Dealer is playing...';
@@ -512,25 +489,23 @@
             function updateControls(state) {
                 const ourPlayer = state.players.find(p => p.id === playerId);
                 if (!ourPlayer) return;
-                
-                
+
+
                 // Betting controls
                 if (state.phase === 'Betting') {
                     bettingControls.style.display = 'flex';
                     gameControls.style.display = 'none';
-                    
-                    // Disable bet button if player has no money
+
                     placeBetBtn.disabled = ourPlayer.money < 1;
                     betAmount.max = ourPlayer.money;
-                    
-                    // If player already bet, disable controls
+
                     placeBetBtn.disabled = ourPlayer.bet;
                     betAmount.disabled = ourPlayer.bet;
                 } else {
                     bettingControls.style.display = 'none';
                     gameControls.style.display = 'flex';
                 }
-                
+
                 // Game controls
                 if (state.phase === 'PlayerTurns') {
                     hitBtn.disabled = !(state.current_player_turn === playerId && !ourPlayer.standing && !ourPlayer.busted);
@@ -555,15 +530,15 @@
                     alert('Please enter a valid bet amount');
                     return;
                 }
-                sendAction({ type: 'PlaceBet', amount });
+                sendAction({type: 'PlaceBet', amount});
             });
 
             hitBtn.addEventListener('click', () => {
-                sendAction({ type: 'Hit' });
+                sendAction({type: 'Hit'});
             });
 
             standBtn.addEventListener('click', () => {
-                sendAction({ type: 'Stand' });
+                sendAction({type: 'Stand'});
             });
 
             // Initialize
@@ -571,4 +546,5 @@
         });
     </script>
 </body>
+
 </html>

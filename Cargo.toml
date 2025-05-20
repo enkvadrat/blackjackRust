@@ -1,9 +1,11 @@
 [package]
-name = "blackjackRustHTMX"
+name = "blackjack"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+
+# Server and client dependencies
 dotenvy = "0.15.7"
 env_logger = "0.11.8"
 futures-util = { version= "0.3.31", features = ["sink"] }
@@ -15,3 +17,14 @@ tera = "1.20.0"
 tokio = { version = "1.45.0", features = ["full"] }
 tokio-stream = "0.1.17"
 warp = "0.3.7"
+
+# Client dependencies
+tokio-tungstenite = "0.26.2"
+eframe = "0.31.1"
+egui = "0.31.1"
+
+[[bin]]
+name = "client"
+
+[[bin]]
+name = "server"

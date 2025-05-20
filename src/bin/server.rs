@@ -1,4 +1,3 @@
-mod blackjack;
 use blackjack::GameState;
 use blackjack::Suit;
 
@@ -21,16 +20,14 @@ static NEXT_USER_ID: AtomicUsize = AtomicUsize::new(1);
 type Clients = Arc<RwLock<HashMap<usize, mpsc::UnboundedSender<Message>>>>;
 type Game = Arc<Mutex<GameState>>;
 
-impl blackjack::Card {
-    fn image_path(self) -> String {
-        let suit = match self.suit {
-            Suit::Clubs => "c",
-            Suit::Hearts => "h",
-            Suit::Spades => "s",
-            Suit::Diamonds => "d",
-        };
-        format!("cards/{}-{}.png", self.rank.to_string(), suit)
-    }
+fn image_path(c: blackjack::Card) -> String {
+    let suit = match c.suit {
+        Suit::Clubs => "c",
+        Suit::Hearts => "h",
+        Suit::Spades => "s",
+        Suit::Diamonds => "d",
+    };
+    format!("cards/{}-{}.png", c.rank.to_string(), suit)
 }
 
 //use tera::{Context, Tera};
